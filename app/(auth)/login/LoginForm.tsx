@@ -63,69 +63,78 @@ const LoginPage = () => {
     }
   }, [reset]);
 
-  const onValidSubmit = async (values: LoginFormValues) => {
-    try {
-      const response = await loginMutation.mutateAsync({
-        email: values.email.trim(),
-        password: values.password,
-      });
+   const onValidSubmit = async (values: LoginFormValues) => {
+			try {
+				const response = await loginMutation.mutateAsync({
+					email: values.email.trim(),
+					password: values.password,
+				});
 
-      if (response.status === "success") {
-        const token =
-          (response.data as { accessToken?: string; token?: string })
-            .accessToken ??
-          (response.data as { accessToken?: string; token?: string })?.token;
-        const responseUser = (
-          response.data as {
-            user?: { name?: string; email?: string; isVerified?: boolean };
-          }
-        ).user;
-        const user = responseUser
-          ? {
-              name: responseUser.name ?? null,
-              email: responseUser.email ?? values.email.trim(),
-              isVerified: responseUser.isVerified,
-            }
-          : null;
+				// Handle both { status: "success", data: {...} } and { success: true, ... }
+				const isSuccess =
+					response?.status === "success" ||
+					(response as unknown as { success?: boolean })?.success === true;
 
-        if (!token) {
-          toast.error(
-            "Login succeeded but no token was returned. Please try again.",
-          );
-          return;
-        }
+				if (isSuccess) {
+					const payload = (response.data ?? response) as {
+						accessToken?: string;
+						token?: string;
+						user?: { name?: string; email?: string; isVerified?: boolean };
+					};
 
-        setAuth({ user, token }, rememberMe);
+					const token = payload?.accessToken ?? payload?.token;
+					const responseUser = payload?.user;
 
-        toast.success("Signed in successfully.");
-        reset({ email: values.email.trim(), password: "" });
-        router.replace("/dashboard");
-        return;
-      }
+					const user = responseUser
+						? {
+								name: responseUser.name ?? null,
+								email: responseUser.email ?? values.email.trim(),
+								isVerified: responseUser.isVerified ?? true,
+							}
+						: null;
 
-      toast.error(response.message ?? "Login failed. Please try again.");
-    } catch (error) {
-      const response = (
-        error as {
-          response?: { status?: number; data?: { message?: string } };
-        }
-      )?.response;
-      const message =
-        response?.data?.message ?? "Unable to sign in. Please try again.";
+					if (!token) {
+						toast.error(
+							"Login succeeded but no token was returned. Please try again.",
+						);
+						return;
+					}
 
-      if (
-        response?.status === 401 &&
-        message.toLowerCase().includes("email not verified")
-      ) {
-        router.replace(
-          `/verify-request?email=${encodeURIComponent(values.email.trim())}`,
-        );
-        return;
-      }
+					setAuth({ user, token }, rememberMe);
 
-      toast.error(message);
-    }
-  };
+					toast.success("Signed in successfully.");
+					reset({ email: values.email.trim(), password: "" });
+
+					// Force Next.js to sync the newly written cookies with proxy.ts before navigating
+					router.refresh();
+					router.replace("/dashboard");
+					return;
+				}
+
+				toast.error(response?.message ?? "Login failed. Please try again.");
+			} catch (error) {
+				const response = (
+					error as {
+						response?: { status?: number; data?: { message?: string } };
+					}
+				)?.response;
+				const message =
+					response?.data?.message ?? "Unable to sign in. Please try again.";
+
+				if (
+					response?.status === 401 &&
+					message.toLowerCase().includes("email not verified")
+				) {
+					router.replace(
+						`/verify-request?email=${encodeURIComponent(values.email.trim())}`,
+					);
+					return;
+				}
+
+				toast.error(message);
+			}
+		};
+
 
   const onInvalidSubmit = () => {
     toast.error("Please fix the highlighted fields and try again.");

@@ -43,3 +43,6 @@ Thumbs.db
 .eslintcache
 .turbo/
 .vercel/
+
+# Continue local configuration
+.continue/
